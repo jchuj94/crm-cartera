@@ -268,7 +268,7 @@ const S={perfiles:{},clientes:{},actividades:{},bit:[],me:null,vend:'todos',view
 let sb=null,ro=null,chan=null;
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3000)};
-const errMsg=e=>{const m=String(e&&e.message||'');if(/row-level security|permission denied/i.test(m))return'No tienes permiso para esta acción.';if(/admin/i.test(m))return m;if(/fetch|network/i.test(m))return'Sin conexión. Revisa tu internet e intenta de nuevo.';return'No se pudo guardar: '+m};
+const errMsg=e=>{const m=String(e&&e.message||'');if(/row-level security|permission denied/i.test(m))return'No tienes permiso para esta acción.';if(/Solo |No puedes|no existe|no es válida/.test(m))return m;if(/admin/i.test(m))return m;if(/fetch|network/i.test(m))return'Sin conexión. Revisa tu internet e intenta de nuevo.';return'No se pudo guardar: '+m};
 const isMgr=()=>!!S.me&&(S.me.rol==='admin'||S.me.rol==='gerente');
 const isAdmin=()=>!!S.me&&S.me.rol==='admin';
 const isProm=()=>!!S.me&&S.me.rol==='promotor';
@@ -278,7 +278,7 @@ async function loadT(t){
   let q=t==='bitacora'?sb.from('bitacora').select('*').order('t',{ascending:false}).limit(60):sb.from(t).select('*');
   if(t==='clientes'&&isProm())q=sb.rpc('lista_fincas');
   let {data,error}=await q;
-  if(!error&&t==='perfiles'&&!isMgr()){const r=await sb.rpc('lista_equipo');if(!r.error&&r.data){const own=(data||[]).filter(x=>S.me&&x.id===S.me.id);data=[...r.data.filter(x=>!own.some(o=>o.id===x.id)),...own]}}
+  if(!error&&t==='perfiles'){const r=await sb.rpc('lista_equipo');if(!r.error&&r.data){const rows=data||[];data=[...rows,...r.data.filter(x=>!rows.some(o=>o.id===x.id))]}}
   if(error){$('#note').textContent='Error al leer datos: '+error.message;return}
   if(t==='bitacora')S.bit=data||[];else S[t]=Object.fromEntries((data||[]).map(r=>[r.id,r]));
   if(t==='perfiles'&&S.me&&S[t][S.me.id]){const r=S.me.rol;S.me=S[t][S.me.id];if(r!==S.me.rol)location.reload()}
@@ -441,18 +441,31 @@ function resumenSemana(as){
 }
 function vEquipo(){
   if(!isMgr())return '<div class="empty">Solo el administrador y el gerente ven esta sección.</div>';
-  const ps=Object.values(S.perfiles).sort((a,b)=>(a.rol==='pendiente'?0:1)-(b.rol==='pendiente'?0:1)||String(a.nombre).localeCompare(b.nombre));
+  const ps=Object.values(S.perfiles).filter(p=>p.email!==undefined).sort((a,b)=>(a.rol==='pendiente'?0:1)-(b.rol==='pendiente'?0:1)||String(a.nombre).localeCompare(b.nombre));
   const link=location.href.split('#')[0].split('?')[0];
-  const roles=r=>Object.entries(ROLES).filter(([k])=>isAdmin()||k!=='admin'||r==='admin').map(([k,l])=>`<option value="${k}" ${k===r?'selected':''}>${l}</option>`).join('');
-  return `<div class="box" style="margin-bottom:20px"><h2>Cómo agregar a un vendedor</h2><p class="cap" style="margin:6px 0">1. Envíale este enlace. 2. Crea su cuenta con su correo. 3. Aparece aquí como <b>Pendiente</b>: apruébalo como vendedor o como técnico promotor. Hasta entonces no ve ningún dato.</p>
+  const allowed=isAdmin()?Object.keys(ROLES):['vendedor','promotor','pendiente','inactivo'];
+  const roles=r=>Object.entries(ROLES).filter(([k])=>allowed.includes(k)||k===r).map(([k,l])=>`<option value="${k}" ${k===r?'selected':''}>${l}</option>`).join('');
+  return `<div class="box" style="margin-bottom:20px"><h2>Cómo agregar a una persona</h2><p class="cap" style="margin:6px 0">1. Envíale este enlace. 2. Crea su cuenta con su correo. 3. Aparece aquí como <b>Pendiente</b>: apruébalo como vendedor o como técnico promotor. Hasta entonces no ve ningún dato.</p>
   <div class="bar" style="margin:0"><input readonly value="${esc(link)}" aria-label="Enlace de la plataforma"><button class="btn" data-act="copylink">Copiar enlace</button></div></div>
   <div class="scroll"><table class="stack team"><thead><tr><th>Nombre</th><th>Correo</th><th>Zona</th><th>Rol</th><th class="n">Clientes</th><th></th></tr></thead><tbody>
-  ${ps.map(p=>{const n=allCli().filter(c=>c.vendedor_id===p.id).length,lock=p.rol==='admin'&&!isAdmin();return `<tr class="${p.rol==='pendiente'?'pending':''}"><td><span class="dot" style="--c:${vc(p.id)}"></span><input id="pn_${esc(p.id)}" value="${esc(p.nombre)}" aria-label="Nombre" style="width:calc(100% - 20px)"></td><td>${esc(p.email)}</td>
-  <td><input id="pz_${esc(p.id)}" value="${esc(p.zona)}" aria-label="Zona"></td><td><select id="pr_${esc(p.id)}" ${lock?'disabled':''} aria-label="Rol">${roles(p.rol)}</select></td><td class="n">${p.rol==='promotor'?'–':n}</td>
-  <td>${p.rol==='pendiente'?`<button class="btn sm pri" data-act="approve" data-r="vendedor" data-id="${esc(p.id)}">Aprobar vendedor</button> <button class="btn sm pri" data-act="approve" data-r="promotor" data-id="${esc(p.id)}">Aprobar promotor</button> `:''}<button class="btn sm" data-act="savep" data-id="${esc(p.id)}">Guardar</button></td></tr>`}).join('')}
-  </tbody></table></div><p class="cap" style="margin-top:12px">Para dar de baja a alguien sin borrar su historial, cámbialo a <b>Inactivo</b>: deja de ver datos y sus clientes quedan visibles para el gerente, que puede reasignarlos.</p>`;
+  ${ps.map(p=>{const n=allCli().filter(c=>c.vendedor_id===p.id).length,self=p.id===S.me.id;
+    const lockRow=!isAdmin()&&!self&&(p.rol==='gerente'||p.rol==='admin'),lockRole=lockRow||(!isAdmin()&&self);
+    return `<tr class="${p.rol==='pendiente'?'pending':''}"><td><span class="dot" style="--c:${vc(p.id)}"></span><input id="pn_${esc(p.id)}" value="${esc(p.nombre)}" aria-label="Nombre" style="width:calc(100% - 20px)" ${lockRow?'disabled':''}></td><td>${esc(p.email)}</td>
+  <td><input id="pz_${esc(p.id)}" value="${esc(p.zona)}" aria-label="Zona" ${lockRow?'disabled':''}></td><td><select id="pr_${esc(p.id)}" ${lockRole?'disabled':''} aria-label="Rol">${roles(p.rol)}</select></td><td class="n">${p.rol==='promotor'?'–':n}</td>
+  <td>${lockRow?'<span class="cap">Solo el administrador</span>':`${p.rol==='pendiente'?`<button class="btn sm pri" data-act="approve" data-r="vendedor" data-id="${esc(p.id)}">Aprobar vendedor</button> <button class="btn sm pri" data-act="approve" data-r="promotor" data-id="${esc(p.id)}">Aprobar promotor</button> `:''}<button class="btn sm" data-act="savep" data-id="${esc(p.id)}">Guardar</button>${isAdmin()&&!self?` <button class="btn sm dan" data-act="delacct" data-id="${esc(p.id)}">Eliminar</button>`:''}`}</td></tr>`}).join('')}
+  </tbody></table></div><p class="cap" style="margin-top:12px">Para dar de baja a alguien sin borrar su cuenta, cámbialo a <b>Inactivo</b>: deja de ver datos y su historial se conserva.${isAdmin()?' <b>Eliminar</b> borra la cuenta definitivamente; sus clientes y actividades se pueden pasar a otra persona.':''}</p>`;
 }
-
+function openDelAcct(id){
+  const p=S.perfiles[id];if(!p)return;
+  const n=allCli().filter(c=>c.vendedor_id===id).length,na=allAct().filter(a=>a.responsable_id===id).length;
+  const others=vendIds().filter(x=>x!==id&&S.perfiles[x]&&['admin','gerente','vendedor','promotor'].includes(S.perfiles[x].rol));
+  openM(`<div class="mh"><h2>Eliminar la cuenta de ${esc(p.nombre||p.email)}</h2><button class="x" data-act="close" aria-label="Cerrar">×</button></div>
+  <p>Se borrará la cuenta de <b>${esc(p.email)}</b> y ya no podrá ingresar. Esta acción no se puede deshacer.</p>
+  <p class="cap">Tiene ${n} cliente${n===1?'':'s'} y ${na} actividad${na===1?'':'es'} registradas.</p>
+  <form class="f"><label class="w">¿A quién pasan sus clientes y actividades?<select id="del_to"><option value="">Dejarlos sin asignar (el gerente los reasigna después)</option>${others.map(x=>`<option value="${esc(x)}">${esc(vLab(x))}</option>`).join('')}</select></label>
+  <label class="w">Para confirmar, escribe ELIMINAR<input id="del_ok" autocomplete="off"></label></form>
+  <div class="ma"><div></div><div><button class="btn" data-act="close">Cancelar</button><button class="btn dan" data-act="delacct_ok" data-id="${esc(id)}">Eliminar cuenta</button></div></div>`);
+}
 /* ---------- Render ---------- */
 function header(){
   const sel=$('#vend');
@@ -589,8 +602,15 @@ document.addEventListener('click',async e=>{
   else if(a==='metric'){S.metric=t.dataset.m;render()}
   else if(a==='csv')csv();
   else if(a==='copylink'){navigator.clipboard.writeText(location.href.split('#')[0].split('?')[0]).then(()=>toast('Enlace copiado.'),()=>toast('No se pudo copiar.'))}
+  else if(a==='delacct')openDelAcct(id);
+  else if(a==='delacct_ok'){
+    if(val('del_ok').toUpperCase()!=='ELIMINAR'){toast('Escribe ELIMINAR para confirmar.');return}
+    t.disabled=true;const to=val('del_to')||null;
+    const {error}=await sb.rpc('eliminar_cuenta',{p_id:id,p_transferir:to});t.disabled=false;
+    if(error){toast(errMsg(error));return}
+    closeM();await Promise.all(['perfiles','clientes','actividades','bitacora'].map(loadT));render();toast('Cuenta eliminada.')}
   else if(a==='approve'||a==='savep'){
-    const p={nombre:val('pn_'+id),zona:val('pz_'+id)};const r=document.getElementById('pr_'+id);
+    const p={nombre:val('pn_'+id),zona:val('pz_'+id)};const r=document.getElementById('pr_'+id);if(a==='savep'&&r&&!r.disabled&&r.value===S.perfiles[id].rol)delete p.rol;
     if(a==='approve')p.rol=t.dataset.r||'vendedor';else if(r&&!r.disabled)p.rol=r.value;
     const {error}=await sb.from('perfiles').update(p).eq('id',id);if(error){toast(errMsg(error));return}
     await loadT('perfiles');render();toast(a==='approve'?(t.dataset.r==='promotor'?'Promotor aprobado: ya puede planificar sus actividades.':'Vendedor aprobado: ya puede trabajar su cartera.'):'Perfil guardado.')}
