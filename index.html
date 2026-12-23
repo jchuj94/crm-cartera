@@ -121,6 +121,15 @@ td small{display:block;color:var(--mut);font-size:13px}
 .chk{min-height:30px;border-radius:8px;border:1px solid var(--line);background:transparent;font-size:12px;padding:0 8px}
 .sec{margin-top:28px}.sec h2{font-size:20px;margin-bottom:4px}
 .cap{color:var(--mut);font-size:14px;margin:0 0 12px}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.mhd{font-size:13px;color:var(--mut);font-weight:600;text-align:center;padding:2px}
+.mday{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:112px;padding:6px;display:flex;flex-direction:column;gap:3px;cursor:pointer;overflow:hidden}
+.mday:hover{border-color:color-mix(in srgb,var(--brand) 45%,transparent)}
+.mday.out{opacity:.45}.mday.today{outline:2px solid var(--leaf)}.mday.sel{border-color:var(--brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 30%,transparent)}
+.mday .n{font-weight:700;font-size:14px;display:flex;gap:6px;align-items:center}
+.mi{display:block;font-size:12px;line-height:1.35;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--c) 15%,transparent);border-left:3px solid var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.more{font-size:12px;color:var(--mut);padding-left:4px}
+.cnt{display:none;font-size:11px;background:var(--brand);color:#fff;border-radius:99px;padding:0 7px;line-height:18px}
 .pend{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .panel{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:20px}
 .box{background:var(--card);border:1px solid var(--line);box-shadow:var(--sh);border-radius:16px;padding:16px clamp(14px,2vw,20px)}
@@ -171,7 +180,7 @@ tr.pending td{background:color-mix(in srgb,var(--warn) 12%,transparent)}
 .toast.on{opacity:1}
 .scroll{overflow-x:auto}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
-@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.stack td.n{text-align:start}
+@media(max-width:600px){.mgrid{gap:3px}.mday{min-height:52px;padding:4px;align-items:center}.mday .mi,.mday .more{display:none}.cnt{display:inline-block}.mday .n{flex-direction:column;gap:2px;font-size:13px}.wk>.ctl{width:100%}.wk .ctl .btn{flex:1 1 0}.wk .seg{flex:1 1 100%}.wk .seg button{flex:1}.wk .ctl .btn[data-act=xlsx]{flex:1 1 100%}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.stack td.n{text-align:start}
 .hb .r{grid-template-columns:6.5em 1fr 5em}.logo{height:42px}.who{margin-left:0;width:100%}.navband{flex-direction:column-reverse;flex-wrap:nowrap;align-items:stretch}.ctl{padding:4px 0 0}.ctl select{flex:1 1 100%}.ctl .btn{flex:1}.authlogo{height:90px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -264,7 +273,8 @@ const hace=iso=>{if(!iso)return'';const m=Math.round((Date.now()-new Date(iso).g
 const TRIAL=['prueba','prueba_comercial'];
 
 const CFG=window.CRM_CONFIG||{};
-const S={perfiles:{},clientes:{},actividades:{},bit:[],me:null,vend:'todos',view:'panel',week:monday(new Date()),q:'',fe:'',fc:'',metric:'ha',amode:'in',started:false};
+let CAL0='semana';try{CAL0=localStorage.getItem('crm-cal')==='mes'?'mes':'semana'}catch(e){}
+const S={perfiles:{},clientes:{},actividades:{},bit:[],me:null,vend:'todos',view:'panel',week:monday(new Date()),cal:CAL0,month:new Date(new Date().getFullYear(),new Date().getMonth(),1),selDay:null,q:'',fe:'',fc:'',metric:'ha',amode:'in',started:false};
 let sb=null,ro=null,chan=null;
 
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),3000)};
@@ -413,31 +423,81 @@ function drawTable(){
   <td>${pill(e.l,e.c)}</td><td class="${late?'late':''}">${esc(c.proxima_accion)}${c.proxima_fecha?`<small>${fd(c.proxima_fecha)}</small>`:''}</td>
   <td>${lc[c.id]?fd(lc[c.id])+`<small>hace ${dias(lc[c.id])} d</small>`:''}</td><td><span class="dot" style="--c:${vc(c.vendedor_id)}"></span>${esc(vn(c.vendedor_id))}</td></tr>`}).join('')}</tbody></table>`:'<div class="empty">Ningún cliente coincide con el filtro.</div>';
 }
-function vSemana(){
+function vSemana(){return S.cal==='mes'?vMes():vWeek()}
+function vWeek(){
   const w=S.week,w0=ymd(w),w1=ymd(addD(w,6));
   const as=acts().filter(a=>a.fecha>=w0&&a.fecha<=w1);
   const vivas=as.filter(a=>a.estado!=='cancelada'),done=vivas.filter(a=>a.estado==='realizada');
   const nd=as.some(a=>pd(a.fecha).getDay()===0)?7:6;
   const days=[...Array(nd)].map((_,i)=>{const d=addD(w,i),k=ymd(d);const l=as.filter(a=>a.fecha===k).sort((a,b)=>(a.hora||'99').localeCompare(b.hora||'99'));
     return `<section class="day ${k===TODAY?'today':''}"><div class="dayh"><span>${DIA[i]} ${d.getDate()} ${MES[d.getMonth()]}</span><button data-act="newact" data-date="${k}" aria-label="Agregar actividad el ${DIA[i]} ${d.getDate()}">+</button></div>
-    ${l.map(a=>{const s=ES[a.estado]||ES.planificada;return `<div class="act ${a.estado==='realizada'?'done':''}" style="--c:${s.c}" data-act="act" data-id="${esc(a.id)}">
-      <span class="h">${esc(a.hora||'–')}</span><span class="t">${esc(a.tipo)}</span><span></span><span class="c">${esc(actLugar(a))}</span>
-      ${a.objetivo?`<span class="o">${esc(a.objetivo)}</span>`:''}${isMgr()||(a.responsable_id&&a.responsable_id!==S.me.id)?`<span class="o t"><span class="dot" style="--c:${vc(a.responsable_id)}"></span>${esc(vLab(a.responsable_id))}</span>`:''}<span class="s">${pill(s.l,s.c)}${a.estado==='planificada'&&(isMgr()||a.responsable_id===S.me.id)?`<button class="chk" data-act="done" data-id="${esc(a.id)}">✓ Realizada</button>`:''}</span></div>`}).join('')||'<div class="empty">Libre</div>'}</section>`}).join('');
+    ${l.map(actCard).join('')||'<div class="empty">Libre</div>'}</section>`}).join('');
   const planned=new Set(vivas.map(a=>a.cliente_id));
   const pend=clis().filter(c=>c.etapa!=='pausado'&&!planned.has(c.id)&&(!c.proxima_fecha||c.proxima_fecha<=w1)).sort((a,b)=>(a.proxima_fecha||'0').localeCompare(b.proxima_fecha||'0'));
-  return `<div class="wk"><div><h2>Semana ${isoWeek(w)} · ${fd(w0)} al ${fd(w1)}</h2><div style="color:var(--mut);font-size:14px">${vivas.length} actividades · ${done.length} realizadas</div></div>
-  <div class="ctl"><button class="btn sm" data-act="wk" data-d="-7" aria-label="Semana anterior">←</button><button class="btn sm" data-act="wk" data-d="0">Esta semana</button><button class="btn sm" data-act="wk" data-d="7" aria-label="Semana siguiente">→</button></div></div>
+  return `${calHeader(`Semana ${isoWeek(w)} · ${fd(w0)} al ${fd(w1)}`,`${vivas.length} actividades · ${done.length} realizadas`)}
   <div class="days">${days}</div>
-  ${isMgr()?resumenSemana(as):''}
+  ${isMgr()?resumenSemana(as,'Resumen de la semana por persona'):''}
   ${isProm()?'':`<div class="sec"><h2>Pendientes por agendar esta semana</h2><p class="cap">Clientes activos con la próxima acción vencida, para esta semana o sin definir, que aún no tienen actividad planificada.</p>
   ${pend.map(c=>{const late=c.proxima_fecha&&c.proxima_fecha<TODAY;return `<div class="pend"><div><b>${esc(c.nombre)}</b> ${pill(et(c.etapa).l,et(c.etapa).c)}<div style="font-size:14px" class="${late?'late':''}">${esc(c.proxima_accion||'Sin próxima acción definida')}${c.proxima_fecha?' · '+fd(c.proxima_fecha):''}</div>${isMgr()?`<small style="color:var(--mut)"><span class="dot" style="--c:${vc(c.vendedor_id)}"></span>${esc(vn(c.vendedor_id))}</small>`:''}</div><button class="btn sm" data-act="newact" data-cli="${esc(c.id)}">Agendar</button></div>`}).join('')||'<div class="empty">Todo al día.</div>'}</div>`}`;
 }
-function resumenSemana(as){
+const MESL=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+function calHeader(titulo,sub){
+  return `<div class="wk"><div><h2>${titulo}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div>
+  <div class="ctl" style="padding:0"><div class="seg" role="group" aria-label="Vista del calendario" style="margin:0"><button class="${S.cal==='semana'?'on':''}" data-act="cal" data-v="semana">Semana</button><button class="${S.cal==='mes'?'on':''}" data-act="cal" data-v="mes">Mes</button></div>
+  <button class="btn sm" data-act="wk" data-d="-1" aria-label="Anterior">←</button><button class="btn sm" data-act="wk" data-d="0">${S.cal==='mes'?'Este mes':'Esta semana'}</button><button class="btn sm" data-act="wk" data-d="1" aria-label="Siguiente">→</button>
+  <button class="btn sm" data-act="xlsx">⬇ Exportar Excel</button></div></div>`;
+}
+function calRange(){if(S.cal==='mes'){const m=S.month;return[ymd(m),ymd(new Date(m.getFullYear(),m.getMonth()+1,0))]}return[ymd(S.week),ymd(addD(S.week,6))]}
+const actCard=a=>{const s=ES[a.estado]||ES.planificada;return `<div class="act ${a.estado==='realizada'?'done':''}" style="--c:${s.c}" data-act="act" data-id="${esc(a.id)}">
+  <span class="h">${esc(a.hora||'–')}</span><span class="t">${esc(a.tipo)}</span><span></span><span class="c">${esc(actLugar(a))}</span>
+  ${a.objetivo?`<span class="o">${esc(a.objetivo)}</span>`:''}${isMgr()||(a.responsable_id&&a.responsable_id!==S.me.id)?`<span class="o t"><span class="dot" style="--c:${vc(a.responsable_id)}"></span>${esc(vLab(a.responsable_id))}</span>`:''}<span class="s">${pill(s.l,s.c)}${a.estado==='planificada'&&(isMgr()||a.responsable_id===S.me.id)?`<button class="chk" data-act="done" data-id="${esc(a.id)}">✓ Realizada</button>`:''}</span></div>`};
+function vMes(){
+  const m=S.month,[r0,r1]=calRange();
+  const as=acts().filter(a=>a.fecha>=r0&&a.fecha<=r1);
+  const vivas=as.filter(a=>a.estado!=='cancelada'),done=vivas.filter(a=>a.estado==='realizada');
+  if(!S.selDay||S.selDay<r0||S.selDay>r1)S.selDay=(TODAY>=r0&&TODAY<=r1)?TODAY:r0;
+  const start=monday(m),endM=pd(r1),cells=[];
+  for(let d=new Date(start);d<=endM||((d.getDay()+6)%7)!==0;d=addD(d,1))cells.push(new Date(d));
+  const sortA=(x,y)=>(x.hora||'99').localeCompare(y.hora||'99');
+  const grid=cells.map(d=>{const k=ymd(d),out=d.getMonth()!==m.getMonth(),l=acts().filter(a=>a.fecha===k).sort(sortA);
+    return `<div class="mday ${out?'out':''} ${k===TODAY?'today':''} ${k===S.selDay?'sel':''}" data-act="selday" data-date="${k}" role="button" tabindex="0" aria-label="${d.getDate()} de ${MESL[d.getMonth()]}: ${l.length} actividades">
+    <span class="n">${d.getDate()}${l.length?` <span class="cnt">${l.length}</span>`:''}</span>
+    ${l.slice(0,3).map(a=>`<span class="mi" style="--c:${(ES[a.estado]||ES.planificada).c}" data-act="act" data-id="${esc(a.id)}" title="${esc((a.hora?a.hora+' · ':'')+a.tipo+' · '+actLugar(a))}">${esc((a.hora?a.hora+' ':'')+actLugar(a))}</span>`).join('')}
+    ${l.length>3?`<span class="more">+${l.length-3} más</span>`:''}</div>`}).join('');
+  const sd=pd(S.selDay),ls=acts().filter(a=>a.fecha===S.selDay).sort(sortA);
+  return `${calHeader(`${MESL[m.getMonth()]} ${m.getFullYear()}`,`${vivas.length} actividades · ${done.length} realizadas`)}
+  <div class="mgrid">${DIA.map(d=>`<div class="mhd">${d}</div>`).join('')}${grid}</div>
+  <div class="sec box"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${DIA[(sd.getDay()+6)%7]} ${sd.getDate()} de ${MESL[sd.getMonth()].toLowerCase()}</h2><button class="btn sm" data-act="newact" data-date="${S.selDay}">+ Agregar actividad</button></div>
+  <div class="days" style="margin-top:10px">${ls.map(actCard).join('')||'<div class="empty">Sin actividades este día.</div>'}</div></div>
+  ${isMgr()?resumenSemana(as,'Resumen del mes por persona'):''}`;
+}
+async function exportXlsx(btn){
+  const [r0,r1]=calRange();
+  const l=acts().filter(a=>a.fecha>=r0&&a.fecha<=r1).sort((a,b)=>a.fecha.localeCompare(b.fecha)||(a.hora||'99').localeCompare(b.hora||'99'));
+  if(!l.length){toast('No hay actividades en este periodo.');return}
+  btn.disabled=true;const txt=btn.textContent;btn.textContent='Preparando…';
+  try{
+    if(!window.XLSX)await new Promise((ok,ko)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';sc.onload=ok;sc.onerror=()=>ko(new Error('No se pudo cargar el generador de Excel. Revisa tu conexión.'));document.head.appendChild(sc)});
+    const rows=l.map(a=>{const c=a.cliente_id&&S.clientes[a.cliente_id];const p=S.perfiles[a.responsable_id];const d=pd(a.fecha);
+      return {'Fecha':d,'Día':DIA[(d.getDay()+6)%7],'Hora':a.hora||'','Responsable':vn(a.responsable_id),'Rol':p?ROLES[p.rol]||'':'','Tipo de actividad':a.tipo||'','Cliente / finca':actLugar(a),'Detalle de finca o lote':a.cliente_id?(a.finca||''):'','Municipio':c?[c.municipio,c.departamento].filter(Boolean).join(', '):'','Objetivo':a.objetivo||'','Estado':(ES[a.estado]||ES.planificada).l,'Resultado y acuerdos':a.resultado||'','Siguiente paso':a.siguiente_paso||'','Fecha siguiente paso':a.siguiente_fecha?pd(a.siguiente_fecha):''}});
+    const ws=XLSX.utils.json_to_sheet(rows,{cellDates:true,dateNF:'dd/mm/yyyy'});
+    ws['!cols']=[12,6,7,22,16,24,26,22,20,36,12,40,30,14].map(w=>({wch:w}));ws['!autofilter']={ref:ws['!ref']};
+    const ppl=[...new Set(l.map(a=>a.responsable_id))];
+    const sum=ppl.map(id=>{const x=l.filter(a=>a.responsable_id===id&&a.estado!=='cancelada'),d=x.filter(a=>a.estado==='realizada').length;return{'Persona':vn(id),'Rol':S.perfiles[id]?ROLES[S.perfiles[id].rol]||'':'','Planificadas':x.length,'Realizadas':d,'Cumplimiento (%)':x.length?Math.round(d/x.length*100):0,'Fincas':[...new Set(x.map(actLugar))].join(', ')}});
+    const ws2=XLSX.utils.json_to_sheet(sum);ws2['!cols']=[24,18,13,12,16,60].map(w=>({wch:w}));
+    const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Actividades');XLSX.utils.book_append_sheet(wb,ws2,'Resumen por persona');
+    const per=S.cal==='mes'?MESL[S.month.getMonth()]+'_'+S.month.getFullYear():'Semana'+isoWeek(S.week)+'_'+S.week.getFullYear();
+    const who=isMgr()?(S.vend==='todos'?'Equipo':vn(S.vend).replace(/\s+/g,'_')):vn(S.me.id).replace(/\s+/g,'_');
+    XLSX.writeFile(wb,`Actividades_${who}_${per}.xlsx`);toast('Excel descargado.');
+  }catch(e){toast(String(e.message||e))}
+  btn.disabled=false;btn.textContent=txt;
+}
+function resumenSemana(as,titulo){
   const ids=vendIds().filter(id=>visV(id)&&S.perfiles[id]&&['vendedor','promotor'].includes(S.perfiles[id].rol));
   const rows=ids.map(id=>{const l=as.filter(a=>a.responsable_id===id&&a.estado!=='cancelada'),d=l.filter(a=>a.estado==='realizada').length;
     const fincas=[...new Set(l.map(actLugar))];
     return `<tr><td><span class="dot" style="--c:${vc(id)}"></span><b>${esc(vn(id))}</b><small>${esc(ROLES[S.perfiles[id].rol])}</small></td><td class="n">${l.length}</td><td class="n">${d}</td><td class="n ${l.length&&d<l.length?'':''}">${l.length?Math.round(d/l.length*100)+' %':'–'}</td><td>${esc(fincas.slice(0,4).join(', '))}${fincas.length>4?' y '+(fincas.length-4)+' más':''}</td></tr>`}).join('');
-  return `<div class="sec box"><h2>Resumen de la semana por persona</h2><p class="cap">Actividades planificadas y realizadas por cada vendedor y técnico promotor.</p><div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th class="n">Planificadas</th><th class="n">Realizadas</th><th class="n">Cumplimiento</th><th>Fincas</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="empty">Sin vendedores ni promotores aprobados.</td></tr>'}</tbody></table></div></div>`;
+  return `<div class="sec box"><h2>${titulo}</h2><p class="cap">Actividades planificadas y realizadas por cada vendedor y técnico promotor.</p><div class="scroll"><table class="stack"><thead><tr><th>Persona</th><th class="n">Planificadas</th><th class="n">Realizadas</th><th class="n">Cumplimiento</th><th>Fincas</th></tr></thead><tbody>${rows||'<tr><td colspan="5" class="empty">Sin vendedores ni promotores aprobados.</td></tr>'}</tbody></table></div></div>`;
 }
 function vEquipo(){
   if(!isMgr())return '<div class="empty">Solo el administrador y el gerente ven esta sección.</div>';
@@ -598,7 +658,10 @@ document.addEventListener('click',async e=>{
   else if(a==='saveact')saveAct(id||null,t);
   else if(a==='delact'){if(t.dataset.ok){const {error}=await sb.from('actividades').delete().eq('id',id);if(error){toast(errMsg(error));return}closeM();await loadT('actividades');render()}else{t.dataset.ok=1;t.textContent='Confirmar eliminación'}}
   else if(a==='done'){const {error}=await sb.from('actividades').update({estado:'realizada'}).eq('id',id);if(error){toast(errMsg(error));return}await loadT('actividades');render();openAct(id);toast('Anota el resultado y el siguiente paso.')}
-  else if(a==='wk'){const d=+t.dataset.d;S.week=d?addD(S.week,d):monday(new Date());render()}
+  else if(a==='wk'){const d=+t.dataset.d;if(S.cal==='mes'){const m=S.month;S.month=d?new Date(m.getFullYear(),m.getMonth()+d,1):new Date(new Date().getFullYear(),new Date().getMonth(),1)}else S.week=d?addD(S.week,7*d):monday(new Date());render()}
+  else if(a==='cal'){const v=t.dataset.v;if(v===S.cal)return;if(v==='mes'){const b=S.week;S.month=new Date(b.getFullYear(),b.getMonth(),1);S.selDay=null}else{S.week=monday(S.selDay?pd(S.selDay):S.month)}S.cal=v;try{localStorage.setItem('crm-cal',v)}catch(x){}render()}
+  else if(a==='selday'){S.selDay=t.dataset.date;render()}
+  else if(a==='xlsx')exportXlsx(t);
   else if(a==='metric'){S.metric=t.dataset.m;render()}
   else if(a==='csv')csv();
   else if(a==='copylink'){navigator.clipboard.writeText(location.href.split('#')[0].split('?')[0]).then(()=>toast('Enlace copiado.'),()=>toast('No se pudo copiar.'))}
@@ -615,7 +678,7 @@ document.addEventListener('click',async e=>{
     const {error}=await sb.from('perfiles').update(p).eq('id',id);if(error){toast(errMsg(error));return}
     await loadT('perfiles');render();toast(a==='approve'?(t.dataset.r==='promotor'?'Promotor aprobado: ya puede planificar sus actividades.':'Vendedor aprobado: ya puede trabajar su cartera.'):'Perfil guardado.')}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('on'))closeM()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#ov').classList.contains('on'))closeM();if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.act==='selday'){e.preventDefault();e.target.click()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){S.q=e.target.value;drawTable()}});
 document.addEventListener('change',e=>{
   if(e.target.id==='vend'){S.vend=e.target.value;render()}
